@@ -1,0 +1,8 @@
+{
+  "name": "chike-inventory-sync",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Sets Shopify available inventory from the inventory Google Sheet, using a % per SKU, with review before every push.",
+  "engines": { "node": ">=20" }
+}

@@ -1,0 +1,47 @@
+{
+  "rewrites": [
+    {
+      "source": "/",
+      "destination": "/api/page"
+    }
+  ],
+  "functions": {
+    "api/page.js": {
+      "includeFiles": "app/**"
+    },
+    "api/push.js": {
+      "maxDuration": 120
+    },
+    "api/cron.js": {
+      "maxDuration": 180
+    },
+    "api/undo.js": {
+      "maxDuration": 120
+    }
+  },
+  "headers": [
+    {
+      "source": "/(.*)",
+      "headers": [
+        {
+          "key": "X-Frame-Options",
+          "value": "DENY"
+        },
+        {
+          "key": "X-Content-Type-Options",
+          "value": "nosniff"
+        },
+        {
+          "key": "Referrer-Policy",
+          "value": "same-origin"
+        }
+      ]
+    }
+  ],
+  "crons": [
+    {
+      "path": "/api/cron",
+      "schedule": "7 * * * *"
+    }
+  ]
+}

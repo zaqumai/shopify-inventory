@@ -1,0 +1,275 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Inventory Sync</title><meta name="robots" content="noindex,nofollow">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f8fafc;--card:#fff;--fg:#0f172a;--muted:#64748b;--line:#e2e8f0;--accent:#4f46e5;--accent-soft:#eef2ff;--ok:#047857;--ok-soft:#ecfdf5;--warn:#b45309;--warn-soft:#fffbeb;--bad:#b91c1c;--bad-soft:#fef2f2}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.45 Inter,system-ui,sans-serif}
+.wrap{max-width:1280px;margin:0 auto;padding:0 16px 48px}
+header{display:flex;align-items:center;gap:16px;padding:16px 0}
+header h1{font-size:20px;margin:0}header .who{margin-left:auto;color:var(--muted);font-size:12px}header a{color:var(--accent);font-size:12px;text-decoration:none}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:16px}
+.bar{display:flex;flex-wrap:wrap;gap:8px 20px;align-items:center}
+.bar .k{color:var(--muted);font-size:12px}.bar b{font-weight:600}
+.pill{display:inline-block;padding:2px 8px;border-radius:999px;font-size:12px;font-weight:600}
+.pill.ok{background:var(--ok-soft);color:var(--ok)}.pill.warn{background:var(--warn-soft);color:var(--warn)}.pill.bad{background:var(--bad-soft);color:var(--bad)}.pill.mut{background:#f1f5f9;color:var(--muted)}
+button{font:inherit;border:1px solid var(--line);background:#fff;border-radius:8px;padding:7px 12px;cursor:pointer}
+button.primary{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
+button:disabled{opacity:.5;cursor:not-allowed}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:16px}
+.tile{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px}.tile .n{font-size:24px;font-weight:700}.tile .l{color:var(--muted);font-size:12px}
+.tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px}
+.tools input[type=search]{padding:7px 10px;border:1px solid var(--line);border-radius:8px;min-width:220px;font:inherit}
+.seg button[aria-pressed=true]{background:var(--accent-soft);border-color:#c7d2fe;color:var(--accent);font-weight:600}
+.tw{overflow-x:auto}
+table{border-collapse:collapse;width:100%;min-width:1100px}
+th,td{padding:7px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{font-size:12px;color:var(--muted);font-weight:600;background:#f8fafc;position:sticky;top:0}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+td input{font:inherit;border:1px solid var(--line);border-radius:6px;padding:4px 6px;width:100%}
+td input.pct,td input.units{width:64px;text-align:right}
+tr.dirty td{background:#fefce8}
+.chg.up{color:var(--ok);font-weight:600}.chg.down{color:var(--bad);font-weight:600}
+.flags{color:var(--warn);font-size:12px}.sub{color:var(--muted);font-size:12px}
+.settings{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:end}
+.settings label{display:flex;flex-direction:column;font-size:12px;color:var(--muted);gap:4px}
+.settings select,.settings input{font:inherit;padding:6px 8px;border:1px solid var(--line);border-radius:8px;color:var(--fg)}
+.msg{padding:10px 12px;border-radius:8px;margin-bottom:12px}.msg.err{background:var(--bad-soft);color:var(--bad)}.msg.ok{background:var(--ok-soft);color:var(--ok)}.msg.warn{background:var(--warn-soft);color:var(--warn)}
+dialog{border:none;border-radius:12px;padding:0;max-width:760px;width:calc(100% - 32px)}
+dialog::backdrop{background:rgba(15,23,42,.45)}
+.dlg{padding:20px}.dlg h2{margin:0 0 8px;font-size:18px}.dlg .list{max-height:50vh;overflow:auto;border:1px solid var(--line);border-radius:8px;margin:12px 0}
+.dlg table{min-width:0}.dlg .actions{display:flex;gap:8px;justify-content:flex-end;align-items:center;margin-top:12px}
+.hist li{margin-bottom:8px}.hist{padding-left:18px;margin:0}
+.autoset{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin-top:14px;padding-top:14px;border-top:1px solid var(--line)}
+.autoset select{font:inherit;padding:6px 8px;border:1px solid var(--line);border-radius:8px}
+.autoset .sub{flex-basis:100%}
+button.small{padding:3px 10px;font-size:12px}
+button.danger{color:var(--bad);border-color:#fecaca}
+</style></head><body><div class="wrap">
+<header><h1>Inventory Sync</h1><span class="who" id="who"></span><a href="/api/auth/logout">Sign out</a></header>
+<div id="msg"></div>
+<div class="card bar" id="status"><span class="k">Loading…</span></div>
+<div class="tiles" id="tiles"></div>
+<div class="card" id="settingsCard" hidden>
+  <div class="settings">
+    <label>Base the % on this sheet column<select id="baseColumn"></select></label>
+    <label>Flag changes bigger than (%)<input id="maxChangePct" type="number" min="1" max="1000" style="width:90px"></label>
+    <label>Warn when the sheet is older than (days)<input id="staleDays" type="number" min="1" max="60" style="width:90px"></label>
+    <button id="saveGlobal">Save</button>
+  </div>
+  <div class="autoset">
+    <label style="display:flex;gap:6px;align-items:center;font-weight:600"><input type="checkbox" id="autoOn"> Auto-sync every day at</label>
+    <select id="autoHour" aria-label="Auto-sync time"></select><span class="sub" id="autoTz" style="flex-basis:auto"></span>
+    <p class="sub" style="margin:0">Pushes only rows in <b>Auto-sync will push</b>: a % set, a change to make, no flags (so nothing over the change limit). Skips the whole day if the sheet is older than the limit above. Everything else waits for you to review. Saved with the Save button.</p>
+  </div>
+</div>
+<div class="card">
+  <div class="tools">
+    <div class="seg" id="filters"><button data-f="all" aria-pressed="true">All</button><button data-f="needs-update" aria-pressed="false">Needs update</button><button data-f="in-sync" aria-pressed="false">In sync</button><button data-f="not-synced" aria-pressed="false">No % set</button><button data-f="flagged" aria-pressed="false">Flagged</button><button data-f="auto" aria-pressed="false">Auto-sync will push</button></div>
+    <input type="search" id="q" placeholder="Search product or SKU">
+    <span style="flex:1"></span>
+    <button id="reload">Reload sheet + Shopify</button>
+    <button id="saveRows" class="editor" hidden disabled>Save changes</button>
+    <button id="review" class="primary editor" hidden disabled>Review &amp; push</button>
+  </div>
+  <div class="tw"><table><thead><tr>
+    <th class="editor" hidden><input type="checkbox" id="all" aria-label="Select all that need an update"></th>
+    <th>Product</th><th>Sheet item(s)</th><th class="n">Sheet qty</th><th class="n">%</th><th class="n">Units per item</th><th class="n">Target</th><th class="n">Shopify available</th><th class="n">Change</th><th>Notes</th>
+  </tr></thead><tbody id="rows"></tbody></table></div>
+  <p class="sub">Target = sheet qty × % ÷ units per item, rounded down. "Shopify available" is what customers can buy now (on hand minus orders waiting to ship). Rows with no % are never changed.</p>
+</div>
+<div class="card"><h3 style="margin:0 0 10px;font-size:15px">History</h3><ul class="hist" id="hist"><li class="sub">Loading…</li></ul></div>
+</div>
+<dialog id="udlg"><div class="dlg">
+  <h2>Undo last push</h2>
+  <div class="sub" id="udlgSub"></div>
+  <div class="list"><table><thead><tr><th>Product</th><th class="n">Push was</th><th class="n">Now</th><th class="n">After undo</th><th>Notes</th></tr></thead><tbody id="udlgRows"></tbody></table></div>
+  <div id="udlgWarn"></div>
+  <label><input type="checkbox" id="udlgOk"> Undo these changes in Shopify</label>
+  <div class="actions"><button id="udlgCancel">Cancel</button><button class="primary" id="udlgGo" disabled>Undo push</button></div>
+</div></dialog>
+<dialog id="dlg"><div class="dlg">
+  <h2>Push to Shopify</h2>
+  <div class="sub" id="dlgSub"></div>
+  <div class="list"><table><thead><tr><th>Product</th><th class="n">Now</th><th class="n">New</th><th class="n">Change</th></tr></thead><tbody id="dlgRows"></tbody></table></div>
+  <div id="dlgWarn"></div>
+  <label><input type="checkbox" id="dlgOk"> I've checked these numbers</label>
+  <div class="actions"><button id="dlgCancel">Cancel</button><button class="primary" id="dlgGo" disabled>Push changes</button></div>
+</div></dialog>
+<script>
+(() => {
+  let S = null, filter = 'all', edits = {};
+  const $ = (id) => document.getElementById(id);
+  const fmt = (n) => n == null ? '—' : Number(n).toLocaleString();
+  const el = (tag, attrs, ...kids) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(attrs || {})) { if (k === 'class') e.className = v; else if (k === 'text') e.textContent = v; else if (v !== false && v != null) e.setAttribute(k, v === true ? '' : v); } for (const c of kids) if (c != null) e.append(c); return e; };
+  const msg = (text, kind = 'err') => { $('msg').replaceChildren(text ? el('div', {class: 'msg ' + kind, text}) : ''); };
+  const api = async (url, opts) => { const r = await fetch(url, {credentials: 'same-origin', ...opts}); if (r.status === 401) { location.href = '/api/auth/login'; throw new Error('Signed out'); } const j = await r.json().catch(() => ({ok: false, error: 'HTTP ' + r.status})); return {status: r.status, ...j}; };
+  const norm = (s) => String(s || '').toUpperCase().replace(/\s+/g, '');
+  const editor = () => S && S.user.editor;
+  const when = (iso) => new Date(iso).toLocaleString([], {month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit'});
+  const hourName = (h) => new Date(2000, 0, 1, h).toLocaleTimeString([], {hour: 'numeric'});
+
+  function staleInfo() {
+    const a = S.sheet.asOf; if (!a) return {text: 'unknown', stale: true};
+    const d = new Date(a.replace(/^(\d+)\/(\d+)\/(\d{2})\b/, (m, mo, da, y) => `${mo}/${da}/20${y}`));
+    if (isNaN(d)) return {text: a, stale: false};
+    const days = (Date.now() - d) / 864e5; return {text: a, stale: days > S.settings.staleDays, days};
+  }
+
+  // Recalculate one row from its (possibly edited) inputs, the same way the server does.
+  function calc(r) {
+    const e = edits[r.inventoryItemId] || {};
+    const sources = e.sources != null ? e.sources : r.sources, pct = e.pct != null ? (e.pct === '' ? null : Number(e.pct)) : r.pct, unitsPer = e.unitsPer != null ? (Number(e.unitsPer) || 1) : r.unitsPer;
+    let base = null; const missing = [];
+    for (const it of String(sources).split(',').map((x) => x.trim()).filter(Boolean)) { const row = S.sheet.items[norm(it)]; if (!row) { missing.push(it); continue; } base = (base || 0) + (row[S.settings.baseColumn] || 0); }
+    const target = pct == null || base == null ? null : Math.max(0, Math.floor(base * pct / 100 / unitsPer));
+    return {sources, pct, unitsPer, base, target, change: target == null ? null : target - r.available, missing};
+  }
+
+  function lastPushEl() {
+    const L = S.lastPush; if (!L) return null;
+    const parts = [el('span', {class: 'k', text: 'Last push '}), el('b', {text: `${when(L.at)} · ${L.auto ? 'Auto-sync' : L.by} · ${L.count} item(s)`}), ' '];
+    if (L.undone) parts.push(el('span', {class: 'pill mut', text: 'Undone'}));
+    else if (editor()) { const b = el('button', {class: 'small danger', type: 'button', text: 'Undo'}); b.addEventListener('click', openUndo); parts.push(b); }
+    return el('span', {}, ...parts);
+  }
+
+  function render() {
+    const st = staleInfo();
+    $('who').textContent = `${S.user.email} · ${S.user.editor ? 'Editor' : 'View only'}`;
+    $('status').replaceChildren(...[
+      el('span', {}, el('span', {class: 'k', text: 'Sheet as of '}), el('b', {text: st.text}), ' ', st.stale ? el('span', {class: 'pill warn', text: 'Old — update the sheet first'}) : el('span', {class: 'pill ok', text: 'Current'})),
+      el('span', {}, el('span', {class: 'k', text: 'Shopify location '}), el('b', {text: S.location})),
+      el('span', {}, el('span', {class: 'k', text: 'Based on '}), el('b', {text: S.settings.baseColumn})),
+      el('span', {}, el('span', {class: 'k', text: 'Loaded '}), el('b', {text: new Date(S.loadedAt).toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'})})),
+      el('span', {}, el('span', {class: 'k', text: 'Auto-sync '}), S.settings.auto && S.settings.auto.enabled ? el('b', {text: `Daily, ${hourName(S.settings.auto.hour)}`}) : el('b', {text: 'Off'}),
+        S.settings.auto && S.settings.auto.enabled && !S.auto.cronReady ? el('span', {class: 'pill bad', text: ' Not scheduled: CRON_SECRET missing'}) : null),
+      lastPushEl(),
+      S.storeReady ? null : el('span', {class: 'pill bad', text: 'Settings storage not connected'})].filter(Boolean));
+    const c = (s) => S.rows.filter((r) => r.status === s).length;
+    $('tiles').replaceChildren(...[[c('needs-update'), 'Need an update'], [c('in-sync'), 'In sync'], [c('not-synced'), 'No % set (left alone)'], [S.rows.filter((r) => r.flags.length).length, 'Flagged'], [S.rows.filter((r) => r.auto).length, 'Auto-sync will push']].map(([n, l]) => el('div', {class: 'tile'}, el('div', {class: 'n', text: fmt(n)}), el('div', {class: 'l', text: l}))));
+    document.querySelectorAll('.editor').forEach((x) => { x.hidden = !editor(); });
+    $('settingsCard').hidden = !editor();
+    if (editor()) {
+      $('baseColumn').replaceChildren(...['NET INVENTORY', 'AVAILABLE Stock', 'TOTAL ON HAND', 'DTC', 'Main'].map((n) => el('option', {value: n, text: n, selected: n === S.settings.baseColumn})));
+      $('maxChangePct').value = S.settings.maxChangePct; $('staleDays').value = S.settings.staleDays;
+      const A = S.settings.auto || {enabled: false, hour: 6};
+      $('autoOn').checked = Boolean(A.enabled);
+      $('autoHour').replaceChildren(...Array.from({length: 24}, (_, h) => el('option', {value: String(h), text: hourName(h), selected: h === A.hour})));
+      $('autoTz').textContent = (S.auto.tz || '').replace('America/Chicago', 'Central time') + (A.enabled && S.auto.due && !S.auto.due.due && /tomorrow/.test(S.auto.due.reason || '') ? ' · first run tomorrow' : '');
+    }
+    const q = $('q').value.trim().toLowerCase();
+    const shown = S.rows.filter((r) => (filter === 'all' || (filter === 'flagged' ? r.flags.length : filter === 'auto' ? r.auto : r.status === filter)) && (!q || (r.name + ' ' + r.sku + ' ' + r.sources).toLowerCase().includes(q)));
+    $('rows').replaceChildren(...shown.map((r) => {
+      const v = calc(r), dirty = Boolean(edits[r.inventoryItemId]);
+      const inp = (key, val, cls) => { const i = el('input', {class: cls || '', value: val == null ? '' : String(val), 'aria-label': key + ' for ' + r.sku}); i.addEventListener('change', () => { edits[r.inventoryItemId] = {sources: v.sources, pct: v.pct == null ? '' : v.pct, unitsPer: v.unitsPer, ...(edits[r.inventoryItemId] || {}), [key]: i.value}; render(); updateButtons(); }); return i; };
+      const ch = v.change == null ? '—' : v.change === 0 ? '0' : (v.change > 0 ? '+' : '−') + fmt(Math.abs(v.change));
+      const notes = [...(dirty ? ['Unsaved'] : r.flags), ...(dirty && v.missing.length ? v.missing.map((m) => `"${m}" not in sheet`) : [])];
+      return el('tr', {class: dirty ? 'dirty' : ''},
+        editor() ? el('td', {}, el('input', {type: 'checkbox', class: 'pick', 'data-id': r.inventoryItemId, disabled: r.status !== 'needs-update' || dirty, 'aria-label': 'Select ' + r.sku})) : null,
+        el('td', {}, el('div', {text: r.name}), el('div', {class: 'sub', text: r.sku || '(no SKU)'})),
+        el('td', {}, editor() ? inp('sources', v.sources) : document.createTextNode(v.sources || '—')),
+        el('td', {class: 'n', text: fmt(v.base)}),
+        el('td', {class: 'n'}, editor() ? inp('pct', v.pct, 'pct') : document.createTextNode(v.pct == null ? '—' : v.pct + '%')),
+        el('td', {class: 'n'}, editor() ? inp('unitsPer', v.unitsPer, 'units') : document.createTextNode(String(v.unitsPer))),
+        el('td', {class: 'n', text: fmt(v.target)}),
+        el('td', {class: 'n'}, el('div', {text: fmt(r.available)}), r.committed ? el('div', {class: 'sub', text: fmt(r.committed) + ' waiting to ship'}) : null),
+        el('td', {class: 'n'}, el('span', {class: 'chg ' + (v.change > 0 ? 'up' : v.change < 0 ? 'down' : ''), text: ch})),
+        el('td', {class: 'flags', text: notes.join(' · ')}));
+    }));
+    $('all').checked = false;
+    document.querySelectorAll('.pick').forEach((x) => x.addEventListener('change', updateButtons));
+    updateButtons();
+  }
+
+  function picked() { return [...document.querySelectorAll('.pick:checked')].map((x) => x.dataset.id); }
+  function updateButtons() { $('saveRows').disabled = !Object.keys(edits).length; $('review').disabled = !picked().length || Object.keys(edits).length > 0; $('review').textContent = picked().length ? `Review & push (${picked().length})` : 'Review & push'; }
+
+  async function load(note, kind) {
+    msg('Loading the sheet and Shopify…', 'warn');
+    const j = await api('/api/state');
+    if (!j.ok) { msg(j.error || 'Could not load'); return; }
+    S = j; edits = {}; msg(note || '', kind || 'ok'); render(); loadHistory();
+  }
+  async function loadHistory() {
+    const j = await api('/api/history');
+    const items = (j.entries || []).map((h) => {
+      const head = el('b', {text: `${when(h.at)} · ${h.by}`});
+      const lines = (h.changes || []).map((c) => `${c.sku || c.name}: ${c.from} → ${c.to}`);
+      const detail = (extra) => { const all = [...lines, ...(extra || []), ...(h.errors || []).map((e) => 'Error: ' + e.message)]; return all.length ? el('details', {}, el('summary', {class: 'sub', text: 'Details'}), el('div', {class: 'sub', text: all.join(' · ')})) : null; };
+      if (h.type === 'push') {
+        const held = (h.held || []).map((x) => `Held for review: ${x.sku || x.name} ${x.from} → ${x.to}${x.why ? ' (' + x.why + ')' : ''}`);
+        const what = h.skippedRun || (h.note && !h.pushed) ? ` ${h.note}` : ` pushed ${h.pushed ?? h.changes.length} change(s)` + (h.sheetAsOf ? ` from the sheet as of ${h.sheetAsOf}` : '') + (held.length ? `; ${held.length} held for review` : '');
+        return el('li', {}, head, what + ' ', h.skippedRun ? el('span', {class: 'pill warn', text: 'Skipped'}) : h.ok ? '' : el('span', {class: 'pill bad', text: 'Errors'}), detail(held));
+      }
+      if (h.type === 'undo') return el('li', {}, head, ` undid the push from ${when(h.undoesAt)} by ${h.undoesBy}: ${h.pushed} change(s) `, h.ok ? '' : el('span', {class: 'pill bad', text: 'Errors'}), detail());
+      return el('li', {}, head, ` changed settings: ${h.summary || ''}`);
+    });
+    $('hist').replaceChildren(...(items.length ? items : [el('li', {class: 'sub', text: 'Nothing yet.'})]));
+  }
+
+  async function sha(changes) {
+    const s = JSON.stringify(changes.map((c) => [c.inventoryItemId, c.from, c.to]).sort());
+    const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s));
+    return [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, '0')).join('').slice(0, 16);
+  }
+
+  $('filters').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; filter = b.dataset.f; $('filters').querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); render(); });
+  $('q').addEventListener('input', render);
+  $('reload').addEventListener('click', () => { if (Object.keys(edits).length && !confirm('Discard unsaved changes?')) return; load(); });
+  $('all').addEventListener('change', (e) => { document.querySelectorAll('.pick:not(:disabled)').forEach((x) => { x.checked = e.target.checked; }); updateButtons(); });
+  $('saveGlobal').addEventListener('click', async () => {
+    const j = await api('/api/settings', {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({baseColumn: $('baseColumn').value, maxChangePct: $('maxChangePct').value, staleDays: $('staleDays').value, auto: {enabled: $('autoOn').checked, hour: Number($('autoHour').value)}})});
+    if (!j.ok) { msg(j.error); return; } load('Saved.');
+  });
+  $('saveRows').addEventListener('click', async () => {
+    const rows = {}; for (const [id, e] of Object.entries(edits)) rows[id] = {sources: e.sources, pct: e.pct, unitsPer: e.unitsPer};
+    const j = await api('/api/settings', {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({rows})});
+    if (!j.ok) { msg(j.error); return; } load('Saved. Numbers reloaded.');
+  });
+  $('review').addEventListener('click', () => {
+    const ids = picked(); const rows = S.rows.filter((r) => ids.includes(r.inventoryItemId));
+    const st = staleInfo();
+    $('dlgSub').textContent = `${rows.length} item(s) at ${S.location}, from the sheet as of ${st.text}, based on ${S.settings.baseColumn}.`;
+    $('dlgRows').replaceChildren(...rows.map((r) => el('tr', {}, el('td', {text: r.name}), el('td', {class: 'n', text: fmt(r.available)}), el('td', {class: 'n', text: fmt(r.target)}), el('td', {class: 'n'}, el('span', {class: 'chg ' + (r.change > 0 ? 'up' : 'down'), text: (r.change > 0 ? '+' : '−') + fmt(Math.abs(r.change))})))));
+    const big = rows.filter((r) => r.big).length;
+    $('dlgWarn').replaceChildren(...[st.stale ? el('div', {class: 'msg warn', text: 'The sheet looks out of date.'}) : null, big ? el('div', {class: 'msg warn', text: `${big} change(s) are bigger than ${S.settings.maxChangePct}%. Double-check them.`}) : null].filter(Boolean));
+    $('dlgOk').checked = false; $('dlgGo').disabled = true; $('dlg').showModal();
+  });
+  $('dlgOk').addEventListener('change', () => { $('dlgGo').disabled = !$('dlgOk').checked; });
+  $('dlgCancel').addEventListener('click', () => $('dlg').close());
+  $('dlgGo').addEventListener('click', async () => {
+    $('dlgGo').disabled = true;
+    const ids = picked(); const rows = S.rows.filter((r) => ids.includes(r.inventoryItemId) && r.status === 'needs-update');
+    const hash = await sha(rows.map((r) => ({inventoryItemId: r.inventoryItemId, from: r.available, to: r.target})));
+    const j = await api('/api/push', {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({items: ids, hash})});
+    $('dlg').close();
+    if (j.ok) await load(`Pushed ${j.pushed} change(s) to Shopify.`, 'ok');
+    else await load((j.error || 'Push failed') + (j.errors && j.errors.length ? ': ' + j.errors.map((e) => e.message).join('; ') : '') + (j.pushed ? ` (${j.pushed} change(s) did go through)` : ''), 'err');
+  });
+  let U = null;
+  async function openUndo() {
+    msg('Checking Shopify for the undo preview…', 'warn');
+    const j = await api('/api/undo');
+    if (!j.ok) { msg(j.error || 'Could not load the undo preview'); return; }
+    msg(''); U = j;
+    $('udlgSub').textContent = `Push from ${when(j.push.at)} by ${j.push.auto ? 'Auto-sync' : j.push.by}, ${j.push.count} item(s) at ${j.push.location}. Each change is reversed; anything sold or changed since the push is kept.`;
+    $('udlgRows').replaceChildren(...j.rows.map((r) => el('tr', {}, el('td', {}, el('div', {text: r.name}), el('div', {class: 'sub', text: r.sku || ''})), el('td', {class: 'n', text: `${fmt(r.from)} → ${fmt(r.to)}`}), el('td', {class: 'n', text: fmt(r.now)}), el('td', {class: 'n'}, el('b', {text: fmt(r.target)})), el('td', {class: 'flags', text: r.note || ''}))));
+    const old = (Date.now() - new Date(j.push.at)) / 36e5;
+    $('udlgWarn').replaceChildren(...[!j.changes ? el('div', {class: 'msg warn', text: 'Nothing to change: Shopify already matches the numbers from before the push.'}) : null, old > 24 ? el('div', {class: 'msg warn', text: `This push was ${Math.round(old / 24)} day(s) ago. Make sure nothing else (a count, a recount, a sheet update) should take priority.`}) : null].filter(Boolean));
+    $('udlgOk').checked = false; $('udlgGo').disabled = true; $('udlg').showModal();
+  }
+  $('udlgOk').addEventListener('change', () => { $('udlgGo').disabled = !$('udlgOk').checked; });
+  $('udlgCancel').addEventListener('click', () => $('udlg').close());
+  $('udlgGo').addEventListener('click', async () => {
+    $('udlgGo').disabled = true;
+    const j = await api('/api/undo', {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({id: U.push.id, hash: U.hash})});
+    $('udlg').close();
+    if (j.ok) await load(`Undone: ${j.pushed} item(s) changed back in Shopify.`, 'ok');
+    else await load((j.error || 'Undo failed') + (j.errors && j.errors.length ? ': ' + j.errors.map((e) => e.message).join('; ') : '') + (j.pushed ? ` (${j.pushed} item(s) did change back; press Undo again for the rest)` : ''), 'err');
+  });
+  load();
+})();
+</script></body></html>
